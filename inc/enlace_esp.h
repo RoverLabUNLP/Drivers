@@ -15,10 +15,16 @@
  *                        si se cierra la web o si pasan 500 ms sin comandos)
  *   EDU-CIAA -> ESP32   $SENS,<distancia_cm>,<bateria_V>
  *                       $ODOM,<izq>,<der>
- *                       $IMU,<v1>,<v2>,<v3>
+ *                       $IMU,<giro_Z grados/s>,0,<temperatura C>
+ *                       $DIST,<frente>,<izq>,<der>,<atras>       mm, -1 = sin lectura
+ *                       $MOT,<pwmI>,<pwmD>,<rpmI>,<rpmD>         % y rpm, con signo
+ *                       $BAT,<motores>,<electronica>             mV
+ *                       $EST,<modo>,<sensores>,<errores>
+ *                          modo:     enlaceModo_t
+ *                          sensores: suma de ENLACE_SENSOR_* de los que arrancaron bien
+ *                          errores:  tramas recibidas con error desde el arranque
  *
- * PENDIENTE de acordar con Valentino / Sebastian: unidades de v y w (-1..1 o
- * m/s y rad/s), que significa cada valor de $IMU, y si el checksum es obligatorio.
+ * v y w van de -1 a 1.
  *
  * Los numeros se manejan en punto fijo (milesimas): "0.50" -> 500, "-1.2" -> -1200.
  *
@@ -47,6 +53,22 @@ typedef struct {
    int32_t  w;          /* velocidad angular, idem */
    uint32_t tCiclos;    /* cuando llego (ciclos, ver tiempo.h) */
 } enlaceTwist_t;
+
+/* Primer campo de $EST. Los mismos numeros estan en la pagina (index_auto.html). */
+typedef enum {
+   ENLACE_MODO_ARRANQUE   = 0,   /* iniciando, o fallo el arranque: no se mueve */
+   ENLACE_MODO_QUIETO     = 1,   /* listo, con velocidad cero */
+   ENLACE_MODO_AVANZANDO  = 2,   /* adelante o girando */
+   ENLACE_MODO_REVERSA    = 3,
+   ENLACE_MODO_SIN_WEB    = 4,   /* parado: dejaron de llegar $TWIST */
+   ENLACE_MODO_OBSTACULO  = 5    /* reservado: frenado por un obstaculo */
+} enlaceModo_t;
+
+/* Segundo campo de $EST. El HC-SR04 no esta: sin eco no se distingue de desconectado */
+#define ENLACE_SENSOR_FRENTE  1u
+#define ENLACE_SENSOR_IZQ     2u
+#define ENLACE_SENSOR_DER     4u
+#define ENLACE_SENSOR_IMU     8u
 
 typedef struct {
    uint32_t tramasOk;        /* tramas validas recibidas (de cualquier tipo) */
@@ -78,6 +100,12 @@ const char *enlaceUltimaDesconocida(void);
 void     enlaceEnviarSens(uint32_t distanciaMm, uint32_t bateriaMv);
 void     enlaceEnviarOdom(int32_t izq, int32_t der);
 void     enlaceEnviarImu(int32_t v1Milesimas, int32_t v2Milesimas, int32_t v3Milesimas);
+/* mm: frente, izquierda, derecha, atras; negativo = sin lectura */
+void     enlaceEnviarDist(const int32_t mm[4]);
+/* PWM en % y rpm x10, los cuatro con signo (el encoder no sabe el sentido: lo pone el PWM) */
+void     enlaceEnviarMot(int32_t pwmIzq, int32_t pwmDer, int32_t rpmX10Izq, int32_t rpmX10Der);
+void     enlaceEnviarBat(uint32_t motoresMv, uint32_t electronicaMv);
+void     enlaceEnviarEst(enlaceModo_t modo, uint32_t sensores, uint32_t errores);
 /* Trama cualquiera: 'cuerpo' sin '$' ni fin de linea, p. ej. "PING,3" */
 void     enlaceEnviarTrama(const char *cuerpo);
 

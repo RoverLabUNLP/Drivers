@@ -9,12 +9,18 @@
  *      $SENS,<distancia mas cercana: 3 VL53L0X y HC-SR04 [cm]>,<pack mas bajo [V]>
  *      $ODOM,<pulsos izq>,<pulsos der>
  *      $IMU,<giro Z [grados/s]>,0,<temperatura [C]>
+ *      $DIST,<frente>,<izq>,<der>,<atras> [mm], -1 = sin lectura
+ *      $MOT,<pwm izq>,<pwm der> [%],<rpm izq>,<rpm der>
+ *    y cada 1 s (el $EST tambien cuando cambia el modo):
+ *      $BAT,<motores>,<electronica> [mV]
+ *      $EST,<modo>,<sensores que arrancaron>,<errores>   (ver enlace_esp.h)
+ *  - VL53L0X: 1 (J6) = frente, 2 (J7) = izquierda, 3 (J8) = derecha.
  *  - Consola USB (115200, opcional): estado al arrancar y una linea por segundo.
  *
  * Al arrancar calibra el giroscopio: dejar el auto quieto unos 2 s.
  *
  * Lectura: VL53L0X por polling (en la PCB sus pines G no estan conectados);
- * IMU por interrupcion de "dato listo" (INT -> GPIO1).
+ * IMU tambien por polling: en la PCB su pin INT no esta conectado.
  */
 #include "sapi.h"
 #include "pines.h"
@@ -31,6 +37,8 @@
 #define WATCHDOG_MS     500     /* sin $TWIST por mas de esto -> motores parados */
 #define PERIODO_TELE_MS 100
 #define PERIODO_HC_MS   100
+#define DIST_VIEJA_MS   500     /* una distancia mas vieja que esto se manda como -1 */
+#define MPU_INT_EN_PCB  0       /* 1 = INT del GY-521 cableado a PIN_MPU_INT */
 
 static const gpioMap_t xshuts[3]  = { PIN_XSHUT1, PIN_XSHUT2, PIN_XSHUT3 };
 static const uint8_t   dirs[3]    = { 0x30, 0x31, 0x32 };
@@ -52,6 +60,20 @@ static int16_t aPorcentaje(int32_t milesimas)
    if (p > 100)  p = 100;
    if (p < -100) p = -100;
    return (int16_t)p;
+}
+
+/* rpm x10 con el signo del PWM (el encoder no sabe el sentido) */
+static int32_t rpmConSigno(encoder_t e, int16_t pwm)
+{
+   int32_t r = (int32_t)encoderRpmX10(e);
+   return pwm < 0 ? -r : r;
+}
+
+static enlaceModo_t modoActual(const enlaceTwist_t *tw)
+{
+   if (enlaceTwistVencido(WATCHDOG_MS)) return ENLACE_MODO_SIN_WEB;
+   if (tw->v == 0 && tw->w == 0)        return ENLACE_MODO_QUIETO;
+   return tw->v < 0 ? ENLACE_MODO_REVERSA : ENLACE_MODO_AVANZANDO;
 }
 
 static void iniciarTodo(void)
@@ -80,7 +102,9 @@ static void iniciarTodo(void)
       mpu6050Cal_t r = MPU6050_CAL_MOVIDO;
       for (int k = 0; k < 3 && r == MPU6050_CAL_MOVIDO; k++) r = mpu6050CalibrarGiro(&imu, 200);
       imprimir("IMU: OK, giroscopio %s\r\n", r == MPU6050_CAL_OK ? "calibrado" : "SIN calibrar (se movio)");
+#if MPU_INT_EN_PCB
       mpu6050HabilitarIrq(&imu, PIN_MPU_INT, MPU_INT_PUERTO, MPU_INT_BIT, IRQ_CANAL_MPU);
+#endif
    } else {
       imprimir("IMU: NO RESPONDE\r\n");
    }
@@ -95,12 +119,20 @@ int main(void)
    iniciarTodo();
 
    uint16_t tofMm[3] = { 0, 0, 0 };
+   tick_t   tofT[3] = { 0, 0, 0 };
    uint32_t usMm = 0;
    uint8_t  usValido = 0;
    mpu6050Datos_t d = { { 0, 0, 0 }, { 0, 0, 0 }, 0, 0 };
    enlaceTwist_t tw = { 0, 0, 0 };
 
-   delay_t tTele, tHc, tSeg;
+   uint32_t bm = bateriaMotoresMv(), be = bateriaElectronicaMv();
+   enlaceModo_t modoEnviado = ENLACE_MODO_ARRANQUE;
+   uint32_t sensores = 0;
+   for (int i = 0; i < 3; i++) if (tof[i].ok) sensores |= ENLACE_SENSOR_FRENTE << i;
+   if (imuOk) sensores |= ENLACE_SENSOR_IMU;
+
+   delay_t tTele, tHc, tSeg, tLento;
+   delayConfig(&tLento, 1000);
    delayConfig(&tTele, PERIODO_TELE_MS);
    delayConfig(&tHc, PERIODO_HC_MS);
    delayConfig(&tSeg, 1000);
@@ -122,7 +154,7 @@ int main(void)
       /* ---- sensores (no bloqueante) ---- */
       for (int i = 0; i < 3; i++) {
          uint16_t mm;
-         if (tof[i].ok && vl53l0xLeer(&tof[i], &mm)) tofMm[i] = mm;
+         if (tof[i].ok && vl53l0xLeer(&tof[i], &mm)) { tofMm[i] = mm; tofT[i] = tickRead(); }
       }
       if (imuOk) mpu6050Leer(&imu, &d);
       hcsr04Estado_t e = hcsr04Estado();
@@ -137,10 +169,30 @@ int main(void)
             if (tof[i].ok && tofMm[i] && tofMm[i] < VL53L0X_FUERA_RANGO && tofMm[i] < cerca) cerca = tofMm[i];
          if (usValido && usMm < cerca) cerca = usMm;
          if (cerca == 0xFFFFFFFFu) cerca = 0;
-         uint32_t bm = bateriaMotoresMv(), be = bateriaElectronicaMv();
+         bm = bateriaMotoresMv(); be = bateriaElectronicaMv();
          enlaceEnviarSens(cerca, bm < be ? bm : be);
          enlaceEnviarOdom((int32_t)encoderPulsos(ENC_IZQ), (int32_t)encoderPulsos(ENC_DER));
          enlaceEnviarImu(imuOk ? d.giro_mdps[2] : 0, 0, imuOk ? d.temp_cC * 10 : 0);
+
+         int32_t dist[4];
+         for (int i = 0; i < 3; i++) {
+            uint8_t sirve = tof[i].ok && tofMm[i] && tofMm[i] < VL53L0X_FUERA_RANGO &&
+                            tickRead() - tofT[i] < DIST_VIEJA_MS;
+            dist[i] = sirve ? tofMm[i] : -1;
+         }
+         dist[3] = usValido ? (int32_t)usMm : -1;
+         enlaceEnviarDist(dist);
+         int16_t pi = motorLeerVelocidad(MOTOR_IZQ), pd = motorLeerVelocidad(MOTOR_DER);
+         enlaceEnviarMot(pi, pd, rpmConSigno(ENC_IZQ, pi), rpmConSigno(ENC_DER, pd));
+      }
+      uint8_t segundo = delayRead(&tLento);
+      enlaceModo_t modo = modoActual(&tw);
+      if (segundo) enlaceEnviarBat(bm, be);
+      if (segundo || modo != modoEnviado) {
+         enlaceStats_t es;
+         enlaceLeerStats(&es);
+         enlaceEnviarEst(modo, sensores, es.errFormato + es.errChecksum + es.rxDesborde);
+         modoEnviado = modo;
       }
 
       /* ---- estado por la consola (si hay USB) ---- */

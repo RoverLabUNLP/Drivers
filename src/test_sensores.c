@@ -14,7 +14,7 @@
 void testEncoders(void)
 {
    imprimir("\r\n--- ENCODERS LM393 ---\r\n"
-            "Izq: DO -> GPIO7   Der: DO -> GPIO8   VCC 3,3 V\r\n"
+            "Izq: DO -> RXD1   Der: DO -> TX_EN   VCC 3,3 V\r\n"
             "Pasar algo por la ranura o girar el disco a mano.\r\n"
             "'r' = poner cuentas a cero, 'q' = volver\r\n\r\n");
    encodersInit();
@@ -42,7 +42,7 @@ void testEncoders(void)
 void testHcsr04(void)
 {
    imprimir("\r\n--- HC-SR04 ---\r\n"
-            "VCC 5 V   TRIG -> GPIO3   ECHO -> divisor 1k/2k -> GPIO5\r\n"
+            "VCC 5 V   TRIG -> MDC   ECHO -> divisor 1k/2k -> CRS_DV\r\n"
             "Mide cada 100 ms. 'q' = volver\r\n\r\n");
    hcsr04Init();
 

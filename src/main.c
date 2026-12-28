@@ -16,8 +16,8 @@
 static void menu(void)
 {
    imprimir("\r\n=========== Auto remoto - drivers_auto ===========\r\n"
-            "  1  Encoders LM393        (GPIO7 / GPIO8)\r\n"
-            "  2  HC-SR04               (GPIO3 trig / GPIO5 echo)\r\n"
+            "  1  Encoders LM393        (RXD1 / TX_EN)\r\n"
+            "  2  HC-SR04               (MDC trig / CRS_DV echo)\r\n"
             "  3  VL53L0X               (I2C0 + XSHUT LCD3/LCD2/LCD1)\r\n"
             "  4  Motores L298N         (T_FIL1 / T_COL1 + T_COL0, T_FIL2, T_FIL3, T_FIL0)\r\n"
             "  5  Baterias por ADC      (CH2 motores, CH1 electronica)\r\n"

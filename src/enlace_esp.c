@@ -287,6 +287,38 @@ void enlaceEnviarImu(int32_t v1, int32_t v2, int32_t v3)
    enlaceEnviarTrama(c);
 }
 
+void enlaceEnviarDist(const int32_t mm[4])
+{
+   char c[56];
+   int32_t v[4];
+   for (int i = 0; i < 4; i++) v[i] = mm[i] < 0 ? -1 : mm[i];
+   snprintf(c, sizeof(c), "DIST,%ld,%ld,%ld,%ld", (long)v[0], (long)v[1], (long)v[2], (long)v[3]);
+   enlaceEnviarTrama(c);
+}
+
+void enlaceEnviarMot(int32_t pwmIzq, int32_t pwmDer, int32_t rpmX10Izq, int32_t rpmX10Der)
+{
+   char a[16], b[16], c[60];
+   fmtDecimal(a, sizeof(a), rpmX10Izq * 100);
+   fmtDecimal(b, sizeof(b), rpmX10Der * 100);
+   snprintf(c, sizeof(c), "MOT,%ld,%ld,%s,%s", (long)pwmIzq, (long)pwmDer, a, b);
+   enlaceEnviarTrama(c);
+}
+
+void enlaceEnviarBat(uint32_t motoresMv, uint32_t electronicaMv)
+{
+   char c[32];
+   snprintf(c, sizeof(c), "BAT,%lu,%lu", (unsigned long)motoresMv, (unsigned long)electronicaMv);
+   enlaceEnviarTrama(c);
+}
+
+void enlaceEnviarEst(enlaceModo_t modo, uint32_t sensores, uint32_t errores)
+{
+   char c[40];
+   snprintf(c, sizeof(c), "EST,%d,%lu,%lu", (int)modo, (unsigned long)sensores, (unsigned long)errores);
+   enlaceEnviarTrama(c);
+}
+
 void enlaceLeerStats(enlaceStats_t *s)
 {
    *s = st;

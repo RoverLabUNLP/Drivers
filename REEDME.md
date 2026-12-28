@@ -5,15 +5,15 @@ de pruebas con menú para probar cada periférico por separado. Probado en la pl
 
 | Periférico | Pines EDU-CIAA (conector) | Estado |
 |---|---|---|
-| Encoder LM393 izq / der | GPIO7 (CON2_38) / GPIO8 (CON2_40) | OK, 20 pulsos por vuelta |
+| Encoder LM393 izq / der | RXD1 (CON2_04) / TX_EN (CON2_06) | OK, 20 pulsos por vuelta (con los pines viejos) |
 | ADC (baterías) | CH2 pack motores (CON1_11), CH1 pack electrónica (CON1_13) | OK con 0 V y 3,3 V; falta probar con el divisor |
 | UART con la ESP32-CAM | RS232_TXD → IO13, RS232_RXD ← IO14 | OK con la ESP32 real: driver `enlace_esp` probado (prueba 9, 02/11/2026), motores desde la web y telemetría |
-| HC-SR04 | TRIG GPIO3 (CON2_34), ECHO GPIO5 (CON2_36) por divisor 1k/2k | OK (con los pines viejos) |
+| HC-SR04 | TRIG MDC (CON2_08), ECHO CRS_DV (CON2_10) por divisor 1k/2k | OK (con los pines viejos) |
 | 3 × VL53L0X | I2C_SDA / I2C_SCL (CON1_19 / 21), XSHUT LCD3 / LCD2 / LCD1 (CON2_26/28/30), G sin conectar | OK, máx. 1300 mm, ~20 mediciones/s; en la PCB solo por polling |
-| IMU MPU6050 (GY-521) | I2C_SDA / I2C_SCL (0x68), INT → GPIO1 (CON2_32) | OK, 100 muestras/s por polling o por interrupción; giro y acelerómetro calibrados |
+| IMU MPU6050 (GY-521) | I2C_SDA / I2C_SCL (0x68), INT sin conectar en la PCB (si se cablea, GPIO1, CON2_32) | OK, 100 muestras/s por polling o por interrupción; giro y acelerómetro calibrados |
 | Motores L298N | ENA T_FIL1 (CON1_36), ENB T_COL1 (CON1_31), IN1 T_COL0 (CON1_39), IN2 T_FIL2 (CON1_37), IN3 T_FIL3 (CON1_35), IN4 T_FIL0 (CON1_33) | OK, 1 motor por lado (con los pines viejos) |
 
-Todos los pines están en `inc/pines.h` (PCB de 90 mm v2, 09/11/2026: pines reasignados para que la placa casi no tenga puentes; la versión anterior era la del esquemático Rev A). Los ToF y el HC-SR04, motores, baterías e IMU cambiaron de pin: repetir las pruebas 2, 3, 4, 5 y 7 con la placa. El I2C corre a 400 kHz (`I2C_VELOCIDAD`); si con cables largos aparecen errores, bajarlo a 100000.
+Todos los pines están en `inc/pines.h` (PCB de 90 mm v6, la que se fabrica: pines reasignados para que la placa casi no tenga puentes; la versión anterior era la del esquemático Rev A). Los encoders, los ToF y el HC-SR04, motores, baterías e IMU cambiaron de pin: repetir las pruebas 1, 2, 3, 4, 5 y 7 (la 7 en modo `p`) con la placa. El I2C corre a 400 kHz (`I2C_VELOCIDAD`); si con cables largos aparecen errores, bajarlo a 100000.
 
 ## Contenido
 
@@ -33,8 +33,9 @@ Pruebas: `main.c`, `consola`, `test_sensores.c`, `test_actuadores.c`, `test_imu.
 ## Programa del auto (`auto_remoto/`)
 
 `auto_remoto/main.c` es el programa del auto, sin el menú de pruebas: arranca solo al darle energía, los
-motores los maneja la web por `$TWIST` (si pasan 500 ms sin comandos, para) y cada 100 ms manda `$SENS`,
-`$ODOM` e `$IMU` a la ESP32-CAM. Para compilarlo: proyecto nuevo desde el template, copiar `config.mk`, `inc/`
+motores los maneja la web por `$TWIST` (si pasan 500 ms sin comandos, para) y cada 100 ms manda `$DIST`, `$MOT`,
+`$SENS`, `$ODOM` e `$IMU` a la ESP32-CAM; cada 1 s, `$BAT` y `$EST` (formato en `enlace_esp.h`). La IMU se lee por
+polling, porque en la PCB su INT no está conectado (`MPU_INT_EN_PCB`). Para compilarlo: proyecto nuevo desde el template, copiar `config.mk`, `inc/`
 y los drivers de `src/` (todo menos `main.c`, `test_*.c` y `tests.h`) y este `main.c`. Al arrancar calibra el
 giroscopio: dejar el auto quieto unos 2 s.
 
@@ -76,10 +77,10 @@ Nada que no sea el divisor puede meter más de 3,3 V en un pin.
 
 ## Conexión de cada prueba
 
-**1 · Encoders:** VCC +3,3 V, GND, DO → GPIO7 (izq) / GPIO8 (der). Tapar la ranura: 1 pulso por tapada.
+**1 · Encoders:** VCC +3,3 V, GND, DO → RXD1 (izq) / TX_EN (der). Tapar la ranura: 1 pulso por tapada.
 
-**2 · HC-SR04:** VCC +5 V, GND, Trig → GPIO3. Echo → 1 kΩ → punto medio → GPIO5, y 2 kΩ del punto medio a GND.
-Antes de conectar GPIO5, medir el punto medio con 5 V en la entrada del divisor: tiene que dar ≤ 3,3 V.
+**2 · HC-SR04:** VCC +5 V, GND, Trig → MDC. Echo → 1 kΩ → punto medio → CRS_DV, y 2 kΩ del punto medio a GND.
+Antes de conectar CRS_DV, medir el punto medio con 5 V en la entrada del divisor: tiene que dar ≤ 3,3 V.
 
 **3 · VL53L0X:** VIN +3,3 V (nunca 5 V: los pull-up del I2C del módulo van a VIN), GND, SDA → I2C_SDA, SCL → I2C_SCL,
 X → LCD3 / LCD2 / LCD1 (con uno solo, X sin conectar). G sin conectar (se leen por polling; `TOF_INT_EN_PCB` en `pines.h`).
@@ -119,7 +120,7 @@ der = v + w; si pasan 500 ms sin `$TWIST`, para). Probar con las ruedas en el ai
 | `vl53l0x` | `vl53l0xIniciarVarios()`, `vl53l0xContinuo()`, `vl53l0xLeer()` (no bloqueante), `vl53l0xHabilitarIrq()` |
 | `mpu6050` | `mpu6050Init()`, `mpu6050CalibrarGiro()`, `mpu6050FijarCalAcc()`, `mpu6050Leer()` (no bloqueante, con `t_ciclos` por muestra), `mpu6050HabilitarIrq()` |
 | `bateria` | `bateriaInit()`, `bateriaMilivolts()` |
-| `enlace_esp` | `enlaceInit()`, `enlaceProcesar()` (llamar seguido), `enlaceTwistNuevo()`, `enlaceTwistVencido(ms)`, `enlaceEnviarSens()`, `enlaceEnviarOdom()`, `enlaceEnviarImu()`, `enlaceLeerStats()` |
+| `enlace_esp` | `enlaceInit()`, `enlaceProcesar()` (llamar seguido), `enlaceTwistNuevo()`, `enlaceTwistVencido(ms)`, `enlaceEnviarSens()`, `enlaceEnviarOdom()`, `enlaceEnviarImu()`, `enlaceEnviarDist()`, `enlaceEnviarMot()`, `enlaceEnviarBat()`, `enlaceEnviarEst()`, `enlaceLeerStats()` |
 | `gpio_irq` | `gpioIrqConfig()` / `gpioIrqConfigCtx()`: interrupción por flanco en cualquier GPIO |
 | `tiempo` | `tiempoCiclos()`, `tiempoUsDesde()`: tiempo en µs con el contador de ciclos |
 
@@ -144,6 +145,6 @@ Para FreeRTOS:
 - [ ] Calibrar el offset de cada VL53L0X en su lugar definitivo
 - [x] Probar `enlace_esp` con la ESP32-CAM (prueba 9)
 - [ ] Arranque automático sin USB (con solo las pilas se queda en el menú)
-- [ ] Acordar unidades de `$TWIST` (supuesto −1..1), campos de `$IMU` y checksum
+- [ ] Probar en la placa las tramas `$DIST`, `$MOT`, `$BAT` y `$EST`
 - [ ] Batería real por ADC con el divisor 100k/33k (uno por pack: CH2 motores, CH1 electrónica)
 - [ ] Fusión para el rumbo: Kalman 1D o filtro complementario con el giro Z + los encoders

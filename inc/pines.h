@@ -1,6 +1,6 @@
 /*
  * Auto remoto - Taller de Proyecto I (UNLP)
- * Mapa de pines de la EDU-CIAA (PCB de 90 mm, ruteo con 5 puentes, 09/11/2026)
+ * Mapa de pines de la EDU-CIAA (PCB de 90 mm v6: encoders y HC-SR04 arriba, 10/11/2026)
  *
  * Es el UNICO lugar donde se nombran pines. Si cambia el esquematico,
  * se cambia aca y nada mas.
@@ -22,19 +22,20 @@
 #define PIN_IN3          T_FIL3   /* P4_3  (CON1_35) */
 #define PIN_IN4          T_FIL0   /* P4_0  (CON1_33) */
 
-/* ---------------- Encoders LM393 (salida DO) - sin cambios ---------------- */
-#define PIN_ENC_IZQ      GPIO7    /* P6_11 = GPIO3[7] (CON2_38) */
-#define ENC_IZQ_PUERTO   3
-#define ENC_IZQ_BIT      7
-#define PIN_ENC_DER      GPIO8    /* P6_12 = GPIO2[8] (CON2_40) */
-#define ENC_DER_PUERTO   2
-#define ENC_DER_BIT      8
+/* ---------------- Encoders LM393 (salida DO) ----------------
+ * Pines ENET de P2 (la EDU-CIAA no tiene el chip de Ethernet: quedan libres). */
+#define PIN_ENC_IZQ      ENET_RXD1 /* P0_0 = GPIO0[0] (CON2_04) */
+#define ENC_IZQ_PUERTO   0
+#define ENC_IZQ_BIT      0
+#define PIN_ENC_DER      ENET_TXEN /* P0_1 = GPIO0[1] (CON2_06) */
+#define ENC_DER_PUERTO   0
+#define ENC_DER_BIT      1
 
 /* ---------------- HC-SR04 ---------------- */
-#define PIN_TRIG         GPIO3    /* P6_7  = GPIO5[15] (CON2_34) */
-#define PIN_ECHO         GPIO5    /* P6_9  = GPIO3[5]  (CON2_36)  (por divisor 1k/2k!) */
-#define ECHO_PUERTO      3
-#define ECHO_BIT         5
+#define PIN_TRIG         ENET_MDC    /* P7_7  = GPIO3[15] (CON2_08) */
+#define PIN_ECHO         ENET_CRS_DV /* P1_16 = GPIO0[3]  (CON2_10)  (por divisor 1k/2k!) */
+#define ECHO_PUERTO      0
+#define ECHO_BIT         3
 
 /* ---------------- Baterias (un divisor 100k / 33k por pack) ----------------
  * En el esquematico: CH2 (CON1_11) = BAT_MOT_ADC, CH1 (CON1_13) = BAT_LOG_ADC.
